@@ -1,0 +1,32 @@
+services:
+  sandbox-image:            # only builds the sandbox image used for LLM-generated code, then exits
+    build: ./sandbox
+    image: ${SANDBOX_IMAGE:-automl-sandbox:latest}
+    entrypoint: ["true"]
+    restart: "no"
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    depends_on:
+      sandbox-image:
+        condition: service_completed_successfully
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+      DB_PATH: /db/app.db          # SQLite lives in a Docker volume (bind mounts on Windows corrupt it)
+      HOST_DATA_DIR: ${HOST_DATA_DIR:?Set HOST_DATA_DIR in .env to the absolute path of ./data}
+      FRONTEND_DIR: /srv/frontend/dist
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/data
+      - dbdata:/db
+      - /var/run/docker.sock:/var/run/docker.sock   # lets the backend start sandbox containers
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  dbdata:
